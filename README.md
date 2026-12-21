@@ -108,4 +108,5 @@ npm publish --access public   # 由维护者在本机登录 npm 后执行
 
 - `files` 白名单包含 Host 入口、全部 `lib/`（包括 `lib/astr/`）、`client.js`、Client 源码和构建脚本、locale、图标、README、CHANGELOG、LICENSE、第三方许可证；不会打入 `node_modules`、测试或构建缓存。
 - 当前 scoped 包名是 `@yixikkjkj/dsh-meideng-astr-explorer`，版本 `0.1.0`，已移除 `private`，并在 `publishConfig.access` 声明 `public`（scoped npm 包默认 restricted，必须显式公开）。`LICENSE` 为 MIT，`CHANGELOG.md` 记录首个版本；`package.json` 的 `repository`、`homepage`、`bugs` 指向本仓库的 GitHub 地址。发布时 npm 账号需有 `@yixikkjkj` scope 的权限。
-- dshmarket 的商店截图（可选）应放在本包旁的 `screenshots.json`，列出仓库内 1–8 张图片路径；市场卡片 `icon` 如需自定义，要提交 GitHub 托管的 PNG/JPEG/WebP 位图。
+- dshmarket 列表可选的市场卡片图标已备在 [`assets/icon-512.png`](assets/icon-512.png)，基于官方 Astr 图案裁切缩放，可由 GitHub raw 地址直接引用；说明见 [`assets/README.md`](assets/README.md)。
+- 商店截图是可选项。因真实界面包含内部系统内容，本仓库目前刻意不提交截图，也不添加 `screenshots.json`。
