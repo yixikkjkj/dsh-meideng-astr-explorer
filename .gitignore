@@ -1,0 +1,15 @@
+# Dependencies and local build caches
+node_modules/
+.tmp-build/
+.npm-cache/
+
+# Local package artifacts
+dist/
+*.tgz
+*.log
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

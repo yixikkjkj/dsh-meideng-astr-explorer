@@ -1,0 +1,6 @@
+# Meideng Astr Explorer: a Host API bridge plus a right-sidebar page.
+# The Host half reads meideng-astr; the browser half only talks to the Host bridge.
+- insert:
+    - id: astr-explorer
+      name: 'dsh-meideng-astr-explorer'
+      config: {}

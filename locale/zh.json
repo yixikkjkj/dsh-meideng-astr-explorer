@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Meideng Astr Explorer",
+    "description": "在 DSH 右侧栏以只读方式浏览 meideng-astr 分组和脚本：按需展开目录，task 和 hook 按 JavaScript 语法高亮并带行号，comment 按 Markdown 渲染，始终可复制原始源码。点击右侧栏添加标签页按钮，选择“Meideng Astr”。没有可用凭据时会直接显示登录表单，验证成功后把用户名和密码分别保存到 DSH 凭据库；底栏显示用户名，点击可查看来源并退出已保存在 DSH 的登录。查看、展开和刷新只调用只读接口，不会申请或释放编辑锁；本版不修改、保存或运行脚本。"
+  }
+}

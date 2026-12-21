@@ -1,0 +1,72 @@
+{
+  "name": "dsh-meideng-astr-explorer",
+  "version": "0.1.0",
+  "description": "Read-only meideng-astr script browser for the DeepSeek Harness right sidebar, with JavaScript syntax highlighting, Markdown comments, DSH credential sign-in, and no edit locks.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "meideng-astr",
+    "astr",
+    "script-browser"
+  ],
+  "author": "wangyijun",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yixikkjkj/dsh-meideng-astr-explorer.git"
+  },
+  "homepage": "https://github.com/yixikkjkj/dsh-meideng-astr-explorer#readme",
+  "bugs": {
+    "url": "https://github.com/yixikkjkj/dsh-meideng-astr-explorer/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "src",
+    "scripts",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES"
+  ],
+  "engines": {
+    "node": ">=20",
+    "dsh": "^0.3.0-rc.3"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build-explorer-client.mjs",
+    "prepack": "npm run build",
+    "check": "node --check index.js && node --check lib/account.mjs && node --check lib/credentials.mjs && node --check lib/service.mjs && node --check lib/astr/client.mjs && node --check lib/astr/http.mjs && node --check lib/astr/auth.mjs && node --check lib/astr/errors.mjs && node --check lib/astr/paths.mjs && node --check src/client/entry.js && node --check client.js",
+    "test": "node --test test/explorer.test.mjs"
+  },
+  "devDependencies": {
+    "dompurify": "^3.5.2",
+    "esbuild": "^0.28.2",
+    "highlight.js": "^11.13.0",
+    "marked": "^18.4.2"
+  }
+}

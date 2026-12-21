@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Meideng Astr Explorer",
+    "description": "Read meideng-astr script folders and files from the DSH right sidebar: expand folders on demand, read task and hook scripts with numbered JavaScript syntax highlighting, render comment scripts as Markdown, and copy the original source. Open the right sidebar's add-tab menu and choose Meideng Astr. When no credential is available, a sign-in form appears directly; after verification the username and password are stored separately in the DSH credential store. The footer shows the username, and its popover shows the source and can sign out a login saved in DSH. Expanding, reading, and refreshing use read-only requests only and never acquire or release an edit lock; this version does not edit, save, or run scripts."
+  }
+}
