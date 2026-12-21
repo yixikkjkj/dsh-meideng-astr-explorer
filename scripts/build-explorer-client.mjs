@@ -19,7 +19,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
 const entry = path.join(root, 'src', 'client', 'entry.js')
 const output = path.join(root, 'client.js')
-const packageName = 'dsh-meideng-astr-explorer'
+const packageName = '@yixikkjkj/dsh-meideng-astr-explorer'
 
 // `--wrap <file>` wraps an IIFE already produced by the esbuild CLI. It is
 // useful in sandboxed hosts where this Node process may not spawn esbuild's

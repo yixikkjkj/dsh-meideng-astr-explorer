@@ -2,7 +2,7 @@
 
 ## 0.1.0 — 2026-12-21
 
-- First read-only release as the standalone `dsh-meideng-astr-explorer` DSH bundle.
+- First read-only release as the standalone `@yixikkjkj/dsh-meideng-astr-explorer` DSH bundle.
 - Adds a **Meideng Astr** page to the DSH right sidebar with lazy meideng-astr folders and scripts keyed by id.
 - Highlights `task` and `hook` scripts as JavaScript with line numbers; renders `comment` scripts as sanitized GitHub-flavored Markdown.
 - Copies the original source from either viewer.

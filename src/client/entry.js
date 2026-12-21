@@ -27,7 +27,7 @@ export function createPlugin(require) {
       useState,
     } = React
 
-    const TAB_ID = 'dsh-meideng-astr-explorer'
+    const TAB_ID = '@yixikkjkj/dsh-meideng-astr-explorer'
     const TAB_KIND = 'astr-explorer'
     const NS = 'astrExplorer'
     const API_ROOT = '/api/astr-explorer'

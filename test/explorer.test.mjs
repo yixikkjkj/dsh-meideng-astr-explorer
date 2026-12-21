@@ -596,7 +596,7 @@ describe('Astr Explorer: Client bundle contract', () => {
       if (previousWindow === undefined) delete globalThis.window
       else globalThis.window = previousWindow
     }
-    assert.equal(captured.id, 'dsh-meideng-astr-explorer')
+    assert.equal(captured.id, '@yixikkjkj/dsh-meideng-astr-explorer')
     const react = {
       Fragment: Symbol('Fragment'),
       createElement() { throw new Error('render is exercised in the live DSH page, not this Node contract test') },
@@ -626,7 +626,7 @@ describe('Astr Explorer: Client bundle contract', () => {
       sidebarRightTabs: {
         register(definition) {
           calls.push('tab')
-          assert.equal(definition.id, 'dsh-meideng-astr-explorer')
+          assert.equal(definition.id, '@yixikkjkj/dsh-meideng-astr-explorer')
           assert.equal(definition.kind, 'astr-explorer')
           assert.equal(definition.priority, 'extension')
           assert.equal(definition.patterns, undefined, 'Explorer is a page type, not an override of disk file addresses')
@@ -644,7 +644,7 @@ describe('Astr Explorer: Client bundle contract', () => {
         },
         register(options) {
           calls.push(`slot:${options.name}:${options.key}`)
-          assert.equal(options.key, 'dsh-meideng-astr-explorer')
+          assert.equal(options.key, '@yixikkjkj/dsh-meideng-astr-explorer')
           assert.equal(options.locale, 'astrExplorer')
           return () => {}
         },
@@ -658,10 +658,10 @@ describe('Astr Explorer: Client bundle contract', () => {
       'tab',
       'astr-explorer: tab body',
       'inject:sidebar.right.pane.tab',
-      'slot:sidebar.right.pane.tab:dsh-meideng-astr-explorer',
+      'slot:sidebar.right.pane.tab:@yixikkjkj/dsh-meideng-astr-explorer',
       'astr-explorer: tab title',
       'inject:sidebar.right.pane.tab.title',
-      'slot:sidebar.right.pane.tab.title:dsh-meideng-astr-explorer',
+      'slot:sidebar.right.pane.tab.title:@yixikkjkj/dsh-meideng-astr-explorer',
     ])
     assert.equal(disposers.length, 4)
   })

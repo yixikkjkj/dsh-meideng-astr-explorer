@@ -2,5 +2,5 @@
 # The Host half reads meideng-astr; the browser half only talks to the Host bridge.
 - insert:
     - id: astr-explorer
-      name: 'dsh-meideng-astr-explorer'
+      name: '@yixikkjkj/dsh-meideng-astr-explorer'
       config: {}

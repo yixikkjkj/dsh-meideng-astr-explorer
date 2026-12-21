@@ -1,9 +1,9 @@
-# Meideng Astr Explorer (`dsh-meideng-astr-explorer`)
+# Meideng Astr Explorer (`@yixikkjkj/dsh-meideng-astr-explorer`)
 
-只读的 meideng-astr 脚本浏览器，作为 DeepSeek Harness 的右侧栏标签页运行。本仓库是名为 `dsh-meideng-astr-explorer` 的独立 DSH 双端插件包，可独立安装、测试、打包发布。
+只读的 meideng-astr 脚本浏览器，作为 DeepSeek Harness 的右侧栏标签页运行。本仓库是名为 `@yixikkjkj/dsh-meideng-astr-explorer` 的独立 DSH 双端插件包，可独立安装、测试、打包发布。
 
 - GitHub: [yixikkjkj/dsh-meideng-astr-explorer](https://github.com/yixikkjkj/dsh-meideng-astr-explorer)
-- npm（发布后）: `dsh-meideng-astr-explorer`
+- npm（发布后）: `@yixikkjkj/dsh-meideng-astr-explorer`
 
 ## 使用
 
@@ -103,8 +103,9 @@ npm test
 npm run check
 npm pack --dry-run        # 查看最终 tarball 文件清单
 npm pack --pack-destination dist
+npm publish --access public   # 由维护者在本机登录 npm 后执行
 ```
 
 - `files` 白名单包含 Host 入口、全部 `lib/`（包括 `lib/astr/`）、`client.js`、Client 源码和构建脚本、locale、图标、README、CHANGELOG、LICENSE、第三方许可证；不会打入 `node_modules`、测试或构建缓存。
-- 当前包名是 `dsh-meideng-astr-explorer`，版本 `0.1.0`，已移除 `private`。`LICENSE` 为 MIT，`CHANGELOG.md` 记录首个版本；`package.json` 的 `repository`、`homepage`、`bugs` 指向本仓库的 GitHub 地址。
+- 当前 scoped 包名是 `@yixikkjkj/dsh-meideng-astr-explorer`，版本 `0.1.0`，已移除 `private`，并在 `publishConfig.access` 声明 `public`（scoped npm 包默认 restricted，必须显式公开）。`LICENSE` 为 MIT，`CHANGELOG.md` 记录首个版本；`package.json` 的 `repository`、`homepage`、`bugs` 指向本仓库的 GitHub 地址。发布时 npm 账号需有 `@yixikkjkj` scope 的权限。
 - dshmarket 的商店截图（可选）应放在本包旁的 `screenshots.json`，列出仓库内 1–8 张图片路径；市场卡片 `icon` 如需自定义，要提交 GitHub 托管的 PNG/JPEG/WebP 位图。
