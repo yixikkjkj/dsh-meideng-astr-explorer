@@ -1,6 +1,6 @@
 {
   "name": "@yixikkjkj/dsh-meideng-astr-explorer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Read-only meideng-astr script browser for the DeepSeek Harness right sidebar, with JavaScript syntax highlighting, Markdown comments, DSH credential sign-in, and no edit locks.",
   "keywords": [
     "dsh",

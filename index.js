@@ -132,7 +132,11 @@ export function apply(ctx, config = {}) {
     getAuthorization: () => resolveHostAuthorization({ credentials: ctx.get('credentials') }),
   })
   const account = new AstrAccount({
-    credentials: ctx.get('credentials'),
+    // Resolve lazily on every operation. On a fresh DSH start this plugin can
+    // activate before the optional credentials service is mounted; capturing
+    // ctx.get('credentials') here would freeze an undefined reference until
+    // the plugin is reloaded.
+    getCredentials: () => ctx.get('credentials'),
     baseUrl: explorer.baseUrl,
     timeoutMs: explorer.timeoutMs,
   })

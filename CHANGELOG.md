@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 — 2026-12-23
+
+- Fix `STORE_UNAVAILABLE` on fresh DSH starts: the account service now resolves `ctx.credentials` lazily for every status, sign-in, and sign-out operation instead of capturing it when the plugin activates. This removes the activation-order race with DSH's optional credentials service.
+- Improve credential-store diagnostics: a real write/clear failure now names the failed operation and includes a bounded underlying error hint, while a missing service is reported distinctly. Partial two-ref writes are rolled back.
+- Add regression tests that activate the plugin before `ctx.credentials` exists and then supply the store later.
+
 ## 0.1.0 — 2026-12-21
 
 - First read-only release as the standalone `@yixikkjkj/dsh-meideng-astr-explorer` DSH bundle.

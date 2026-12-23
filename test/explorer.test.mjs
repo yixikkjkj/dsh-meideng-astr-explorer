@@ -405,6 +405,56 @@ describe('Astr Explorer: Account form, status, and logout', () => {
     assert.equal(statusForErrorCode(payload.code), 503)
   })
 
+  it('resolves ctx.credentials lazily so plugin activation order does not matter', async () => {
+    let credentials
+    const account = new AstrAccount({
+      getCredentials: () => credentials,
+      baseUrl: fake.url,
+      timeoutMs: 5000,
+      resolveOptions: { env: {}, files: [] },
+    })
+    // Simulates this plugin activating before DSH's credentials row is ready.
+    assert.deepEqual(await account.status(), { configured: false, username: null, source: 'missing', canLogout: false })
+    await assert.rejects(
+      () => account.login({ username: 'user', password: 'pass' }),
+      (error) => error instanceof ExplorerStoreUnavailableError && error.reason === 'service-unavailable',
+    )
+
+    // Once the Host service is available, the same instance uses it directly.
+    credentials = createCredentialStore()
+    const status = await account.login({ username: 'user', password: 'pass' })
+    assert.deepEqual([...credentials.values.entries()].sort(), [['ASTR_PASS', 'pass'], ['ASTR_USER', 'user']])
+    assert.deepEqual(status, { configured: true, username: 'user', source: 'stored', canLogout: true })
+    assert.deepEqual(await account.logout(), { configured: false, username: null, source: 'missing', canLogout: false })
+    assert.equal(credentials.values.size, 0)
+  })
+
+  it('rolls back a partial write and reports the underlying storage failure safely', async () => {
+    const store = createCredentialStore()
+    const originalSet = store.set.bind(store)
+    store.set = async (ref, value) => {
+      if (ref === 'ASTR_USER') throw new Error('EACCES: credential file is not writable')
+      return originalSet(ref, value)
+    }
+    const account = accountWith(store)
+    await assert.rejects(
+      () => account.login({ username: 'user', password: 'pass' }),
+      (error) => error instanceof ExplorerStoreUnavailableError
+        && error.reason === 'write-failed'
+        && error.causeMessage === 'EACCES: credential file is not writable'
+        && !error.message.includes('pass'),
+    )
+    assert.equal(store.values.size, 0)
+    const payload = errorPayload(new ExplorerStoreUnavailableError(
+      '无法把 meideng-astr 凭据保存到 DSH 凭据库。',
+      { reason: 'write-failed', cause: new Error('EACCES: credential file is not writable') },
+    ))
+    assert.equal(payload.code, 'STORE_UNAVAILABLE')
+    assert.equal(payload.message, '无法把 meideng-astr 凭据保存到 DSH 凭据库。')
+    assert.match(payload.hint, /credential file is not writable/)
+    assert.equal(payload.hint.includes('pass'), false)
+  })
+
   it('inspectHostAuthorization reports missing for incomplete stored refs', async () => {
     const info = await inspectHostAuthorization({
       credentials: createCredentialStore({ ASTR_USER: 'only-user' }),
@@ -437,12 +487,8 @@ describe('Astr Explorer: Host bridge routes', () => {
     delete process.env.ASTR_BASE
     routes = new Map()
     disposers = []
-    store = createCredentialStore({ ASTR_AUTH: 'user:pass' })
-    const storedResolve = store.resolve
-    store.resolve = async (ref) => {
-      credentialReads.push(ref)
-      return storedResolve(ref)
-    }
+    // Deliberately apply before the credentials service exists: this is the
+    // fresh-start ordering that broke the first npm release.
     apply({
       get(name) {
         if (name !== 'credentials') return undefined
@@ -460,6 +506,12 @@ describe('Astr Explorer: Host bridge routes', () => {
         disposers.push(fn())
       },
     }, { baseUrl: fake.url, timeoutMs: FAST.timeoutMs })
+    store = createCredentialStore({ ASTR_AUTH: 'user:pass' })
+    const storedResolve = store.resolve
+    store.resolve = async (ref) => {
+      credentialReads.push(ref)
+      return storedResolve(ref)
+    }
   })
 
   after(async () => {
