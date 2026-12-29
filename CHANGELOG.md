@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3 — 2026-12-29
+
+- Remember the open view per DSH Session/tab. Switching to another right-sidebar tab and back no longer loses expanded folders or the current script.
+- Keep a page-lifetime in-memory cache of directory listings, script content, and tree scroll position. Returning within 30 seconds reuses it immediately; older entries are shown immediately and revalidated in the background.
+- Persist only navigation locators (expanded group ids and the selected script's id/name/type/path) in browser `localStorage` under a versioned key. Script source, credentials, and directory contents are never written to durable browser storage.
+- Restore persisted navigation after a page reload by fetching the needed groups and the selected script again. Signing out clears both the memory cache and the persisted locator for that instance.
+- Add a malformed/quota-safe storage codec and regression tests for per-Session isolation, credential/source exclusion, bounds, and restoration paths.
+
 ## 0.1.2 — 2026-12-29
 
 - Widen `engines.dsh` from `^0.3.0-rc.3` to `^0.3.0-rc.3 || ^0.4.0-rc.1`, so DSH 0.4 release candidates accept the bundle again.

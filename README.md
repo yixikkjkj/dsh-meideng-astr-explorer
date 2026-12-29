@@ -19,6 +19,13 @@
 6. 底栏显示当前 meideng-astr **用户名**。点击用户名会弹出账号 popover：由 DSH 凭据库保存的账号可直接点 **退出登录**；由环境变量或 PowerShell profile 提供的账号会说明来源，不会假装已经清除那些外部配置。
 7. 未取得凭据（Host 返回 `AUTH_MISSING`）时不显示文件树，直接在标签页中显示 **登录 meideng-astr** 表单。
 
+### 状态记忆与缓存
+
+- **切到其他右侧栏标签再回来**：当前 Session 的展开分组、选中的脚本和树滚动位置会保持；目录条目与脚本正文在同一页面生命周期内复用内存缓存，无需重新逐层展开和重新打开。
+- **缓存新鲜度**：30 秒内返回直接复用内存缓存；更久后先显示已缓存内容，再在后台重新读取目录/当前脚本。顶部刷新按钮始终立即重新读取。
+- **刷新页面后**：只恢复导航定位信息（已展开分组的 `_id` 与当前脚本的 `id/name/type/path`），并重新向 Host 读取所需目录和脚本正文，不存储旧源码。
+- **持久化边界**：浏览器 `localStorage` 中的 `dsh.meideng-astr-explorer.navigation.v1` 只保存轻量定位元数据；脚本正文、目录条目和凭据都不会写入持久存储。退出登录会同时清除内存缓存与该 Session 的持久化导航。多个 Session 各自独立保存。
+
 右侧栏较宽时（本页宽度 ≥ 620px）文件树与脚本并排显示；较窄时先显示文件树，点开脚本后显示阅读区，阅读区左上角的返回按钮回到文件树。把右侧栏拖宽或拖成浮动面板，即可同时查看两者。
 
 ## 数据与锁
@@ -107,7 +114,7 @@ npm pack --pack-destination dist
 npm publish --access public   # 由维护者在本机登录 npm 后执行
 ```
 
-- `files` 白名单包含 Host 入口、全部 `lib/`（包括 `lib/astr/`）、`client.js`、Client 源码和构建脚本、locale、图标、README、CHANGELOG、LICENSE、第三方许可证；不会打入 `node_modules`、测试或构建缓存。
+- `files` 白名单包含 Host 入口、全部 `lib/`（包括 `lib/astr/`）、`client.js`、Client 源码（含 `view-state.js`）和构建脚本、locale、图标、README、CHANGELOG、LICENSE、第三方许可证；不会打入 `node_modules`、测试或构建缓存。
 - 当前 scoped 包名是 `@yixikkjkj/dsh-meideng-astr-explorer`，版本 `0.1.0`，已移除 `private`，并在 `publishConfig.access` 声明 `public`（scoped npm 包默认 restricted，必须显式公开）。`LICENSE` 为 MIT，`CHANGELOG.md` 记录首个版本；`package.json` 的 `repository`、`homepage`、`bugs` 指向本仓库的 GitHub 地址。发布时 npm 账号需有 `@yixikkjkj` scope 的权限。
 - dshmarket 列表可选的市场卡片图标已备在 [`assets/icon-512.png`](assets/icon-512.png)，基于官方 Astr 图案裁切缩放，可由 GitHub raw 地址直接引用；说明见 [`assets/README.md`](assets/README.md)。
 - 商店截图是可选项。因真实界面包含内部系统内容，本仓库目前刻意不提交截图，也不添加 `screenshots.json`。

@@ -11,6 +11,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import hljs from 'highlight.js/lib/core'
 import javascript from 'highlight.js/lib/languages/javascript'
+import { clearStoredView, readStoredView, writeStoredView } from './view-state.js'
 
 hljs.registerLanguage('javascript', javascript)
 
@@ -33,6 +34,58 @@ export function createPlugin(require) {
     const API_ROOT = '/api/astr-explorer'
     const ROOT = ''
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+    const RUNTIME_CACHE_TTL_MS = 30_000
+    const MAX_RUNTIME_STORES = 24
+    /** Page-lifetime cache by Session identity: entries/source never leave memory. */
+    const runtimeStores = new Map()
+
+    function browserStorage() {
+      try {
+        return window.localStorage
+      } catch {
+        return undefined
+      }
+    }
+
+    function initialAuthState() {
+      return { status: 'checking', configured: false, username: null, source: 'missing', canLogout: false, error: null }
+    }
+
+    function getRuntimeStore(instanceKey) {
+      const known = runtimeStores.get(instanceKey)
+      if (known !== undefined) {
+        // Refresh LRU position for still-used tabs.
+        runtimeStores.delete(instanceKey)
+        runtimeStores.set(instanceKey, known)
+        return known
+      }
+      if (runtimeStores.size >= MAX_RUNTIME_STORES) {
+        const oldest = runtimeStores.keys().next().value
+        runtimeStores.delete(oldest)
+      }
+      const persisted = readStoredView(browserStorage(), instanceKey)
+      const created = {
+        levels: new Map([[ROOT, { status: 'loading', entries: null, error: null }]]),
+        expanded: new Set(persisted.expanded),
+        selected: persisted.selected,
+        fileState: {
+          id: persisted.selected?.id ?? null,
+          status: persisted.selected === null ? 'idle' : 'loading',
+          data: null,
+          error: null,
+        },
+        authState: initialAuthState(),
+        levelLoadedAt: new Map(),
+        fileLoadedAt: 0,
+        treeScrollTop: 0,
+      }
+      runtimeStores.set(instanceKey, created)
+      return created
+    }
+
+    function isFresh(timestamp, now) {
+      return typeof timestamp === 'number' && now >= timestamp && now - timestamp < RUNTIME_CACHE_TTL_MS
+    }
 
     // ------------------------------------------------------------------ copy
 
@@ -1554,16 +1607,19 @@ export function createPlugin(require) {
       // The slot binds `t` to our locale namespace. The fallback keeps a bare
       // standalone mount readable in development.
       const t = typeof props?.t === 'function' ? props.t : fallbackT
-      const [levels, setLevels] = useState(() => new Map([
-        [ROOT, { status: 'loading', entries: null, error: null }],
-      ]))
-      const [expanded, setExpanded] = useState(() => new Set())
-      const [selected, setSelected] = useState(null)
-      const [fileState, setFileState] = useState({ id: null, status: 'idle', data: null, error: null })
+      const tabInfo = typeof props?.useTabInfo === 'function' ? props.useTabInfo() : undefined
+      const sessionId = typeof props?.sessionId === 'string' && props.sessionId !== '' ? props.sessionId : undefined
+      const tabId = tabInfo?.tab?.id
+      const instanceKey = sessionId !== undefined
+        ? `session:${sessionId}`
+        : tabId !== undefined ? `tab:${String(tabId)}` : 'default'
+      const runtime = getRuntimeStore(instanceKey)
+      const [levels, setLevels] = useState(() => runtime.levels)
+      const [expanded, setExpanded] = useState(() => runtime.expanded)
+      const [selected, setSelected] = useState(() => runtime.selected)
+      const [fileState, setFileState] = useState(() => runtime.fileState)
       const [copied, setCopied] = useState('idle')
-      const [authState, setAuthState] = useState({
-        status: 'checking', configured: false, username: null, source: 'missing', canLogout: false, error: null,
-      })
+      const [authState, setAuthState] = useState(() => runtime.authState)
       const [accountOpen, setAccountOpen] = useState(false)
       const [loggingOut, setLoggingOut] = useState(false)
       const [logoutError, setLogoutError] = useState(null)
@@ -1580,6 +1636,7 @@ export function createPlugin(require) {
       const footerRef = useRef(null)
       const accountButtonRef = useRef(null)
       const logoutButtonRef = useRef(null)
+      const treeScrollRef = useRef(null)
 
       const loadLevel = useCallback(async (groupId, signal) => {
         const seq = (levelSeq.current.get(groupId) ?? 0) + 1
@@ -1607,6 +1664,7 @@ export function createPlugin(require) {
           if (controller.signal.aborted || levelSeq.current.get(groupId) !== seq) return
           const entries = levelEntries(value)
           if (!mounted.current) return
+          runtime.levelLoadedAt.set(groupId, Date.now())
           setLevels((old) => {
             const next = new Map(old)
             next.set(groupId, { status: 'ready', entries, error: null })
@@ -1615,6 +1673,7 @@ export function createPlugin(require) {
         } catch (error) {
           if (controller.signal.aborted || isAbort(error, controller.signal) || levelSeq.current.get(groupId) !== seq) return
           if (!mounted.current) return
+          runtime.levelLoadedAt.delete(groupId)
           setLevels((old) => {
             const next = new Map(old)
             const prior = next.get(groupId)
@@ -1631,7 +1690,7 @@ export function createPlugin(require) {
             levelControllers.current.delete(groupId)
           }
         }
-      }, [])
+      }, [runtime])
 
       const readScript = useCallback(async (target, signal) => {
         const seq = fileSeq.current + 1
@@ -1651,6 +1710,7 @@ export function createPlugin(require) {
           const value = await bridge('read', { scriptId: target.id }, controller.signal)
           if (controller.signal.aborted || fileSeq.current !== seq) return
           if (!mounted.current) return
+          runtime.fileLoadedAt = Date.now()
           setFileState({ id: target.id, status: 'ready', data: value, error: null })
           setSelected((old) => {
             if (old === null || old.id !== target.id) return old
@@ -1659,6 +1719,7 @@ export function createPlugin(require) {
         } catch (error) {
           if (controller.signal.aborted || isAbort(error, controller.signal) || fileSeq.current !== seq) return
           if (!mounted.current) return
+          runtime.fileLoadedAt = 0
           setFileState((old) => {
             if (old.id === target.id && old.data !== null) {
               return { id: target.id, status: 'error', data: old.data, error: toUiError(error) }
@@ -1669,7 +1730,7 @@ export function createPlugin(require) {
           signal?.removeEventListener('abort', stop)
           if (fileController.current === controller) fileController.current = null
         }
-      }, [])
+      }, [runtime])
 
       const refreshAuthStatus = useCallback(async (signal) => {
         const seq = authSeq.current + 1
@@ -1696,7 +1757,25 @@ export function createPlugin(require) {
       useEffect(() => {
         mounted.current = true
         const lifecycle = new AbortController()
-        loadLevel(ROOT, lifecycle.signal)
+        const now = Date.now()
+        const cachedRoot = runtime.levels.get(ROOT)
+        if (!(cachedRoot?.status === 'ready' && isFresh(runtime.levelLoadedAt.get(ROOT), now))) {
+          loadLevel(ROOT, lifecycle.signal)
+        }
+        for (const groupId of runtime.expanded) {
+          const cachedLevel = runtime.levels.get(groupId)
+          if (!(cachedLevel?.status === 'ready' && isFresh(runtime.levelLoadedAt.get(groupId), now))) {
+            loadLevel(groupId, lifecycle.signal)
+          }
+        }
+        if (runtime.selected !== null) {
+          const cachedFile = runtime.fileState
+          const freshFile = cachedFile.id === runtime.selected.id
+            && cachedFile.status === 'ready'
+            && cachedFile.data !== null
+            && isFresh(runtime.fileLoadedAt, now)
+          if (!freshFile) readScript(runtime.selected, lifecycle.signal)
+        }
         refreshAuthStatus(lifecycle.signal)
         return () => {
           mounted.current = false
@@ -1708,7 +1787,35 @@ export function createPlugin(require) {
           fileController.current = null
           if (copiedTimer.current !== null) clearTimeout(copiedTimer.current)
         }
-      }, [loadLevel, refreshAuthStatus])
+      }, [loadLevel, readScript, refreshAuthStatus, runtime])
+
+      // Keep the page-lifetime cache current without writing large/source data
+      // to persistent browser storage.
+      useEffect(() => {
+        runtime.levels = levels
+      }, [levels, runtime])
+
+      useEffect(() => {
+        runtime.fileState = fileState
+      }, [fileState, runtime])
+
+      useEffect(() => {
+        runtime.authState = authState
+      }, [authState, runtime])
+
+      // Durable state contains only locator metadata (expanded ids and the
+      // selected script's identity), keyed per Session/tab instance.
+      useEffect(() => {
+        runtime.expanded = expanded
+        runtime.selected = selected
+        writeStoredView(browserStorage(), instanceKey, { expanded: [...expanded], selected })
+      }, [expanded, selected, instanceKey, runtime])
+
+      // Returning to a previously scrolled tree restores its vertical position.
+      useEffect(() => {
+        const element = treeScrollRef.current
+        if (element !== null && runtime.treeScrollTop > 0) element.scrollTop = runtime.treeScrollTop
+      }, [levels, expanded, runtime])
 
       // Wide mode keeps both panes visible and leaves keyboard focus where the
       // reader put it. In narrow mode the tree is hidden while reading, so move
@@ -1799,10 +1906,21 @@ export function createPlugin(require) {
           copiedTimer.current = null
         }
         pendingFocus.current = null
-        setLevels(new Map([[ROOT, { status: 'loading', entries: null, error: null }]]))
-        setExpanded(new Set())
+        const freshLevels = new Map([[ROOT, { status: 'loading', entries: null, error: null }]])
+        const idleFile = { id: null, status: 'idle', data: null, error: null }
+        // Clear both page-lifetime content cache and persisted navigation on logout.
+        runtime.levels = freshLevels
+        runtime.expanded = new Set()
+        runtime.selected = null
+        runtime.fileState = idleFile
+        runtime.levelLoadedAt = new Map()
+        runtime.fileLoadedAt = 0
+        runtime.treeScrollTop = 0
+        clearStoredView(browserStorage(), instanceKey)
+        setLevels(freshLevels)
+        setExpanded(runtime.expanded)
         setSelected(null)
-        setFileState({ id: null, status: 'idle', data: null, error: null })
+        setFileState(idleFile)
         setCopied('idle')
         setAccountOpen(false)
         setLoggingOut(false)
@@ -1908,7 +2026,11 @@ export function createPlugin(require) {
           ? h(LoginForm, { onSubmit: signIn, t })
           : h('div', { className: 'astr-body' },
             h('div', { className: 'astr-tree-pane', role: 'navigation', 'aria-label': t('tree.label') },
-              h('div', { className: 'astr-tree-scroll' },
+              h('div', {
+                className: 'astr-tree-scroll',
+                ref: treeScrollRef,
+                onScroll: (event) => { runtime.treeScrollTop = event.currentTarget.scrollTop },
+              },
                 rootLevel !== undefined && rootLevel.status === 'error' && (rootLevel.entries === null || rootLevel.entries.length === 0)
                   ? h(ErrorState, { error: rootLevel.error, onRetry: () => { refreshAuthStatus(); loadLevel(ROOT) }, title: t('tree.failed'), t })
                   : rootLevel === undefined || (rootLevel.status === 'loading' && rootLevel.entries === null)

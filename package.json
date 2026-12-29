@@ -1,6 +1,6 @@
 {
   "name": "@yixikkjkj/dsh-meideng-astr-explorer",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Read-only meideng-astr script browser for the DeepSeek Harness right sidebar, with JavaScript syntax highlighting, Markdown comments, DSH credential sign-in, and no edit locks.",
   "keywords": [
     "dsh",
@@ -63,7 +63,7 @@
   "scripts": {
     "build": "node scripts/build-explorer-client.mjs",
     "prepack": "npm run build",
-    "check": "node --check index.js && node --check lib/account.mjs && node --check lib/credentials.mjs && node --check lib/service.mjs && node --check lib/astr/client.mjs && node --check lib/astr/http.mjs && node --check lib/astr/auth.mjs && node --check lib/astr/errors.mjs && node --check lib/astr/paths.mjs && node --check src/client/entry.js && node --check client.js",
+    "check": "node --check index.js && node --check lib/account.mjs && node --check lib/credentials.mjs && node --check lib/service.mjs && node --check lib/astr/client.mjs && node --check lib/astr/http.mjs && node --check lib/astr/auth.mjs && node --check lib/astr/errors.mjs && node --check lib/astr/paths.mjs && node --check src/client/view-state.js && node --check src/client/entry.js && node --check client.js",
     "test": "node --test test/explorer.test.mjs"
   },
   "devDependencies": {

@@ -28,6 +28,13 @@ import {
 import { AstrAccount, ExplorerStoreUnavailableError } from '../lib/account.mjs'
 import { apply } from '../index.js'
 import { AstrError } from '../lib/astr/errors.mjs'
+import {
+  VIEW_STORAGE_KEY,
+  clearStoredView,
+  normalizeStoredView,
+  readStoredView,
+  writeStoredView,
+} from '../src/client/view-state.js'
 import { EXPECTED_AUTH, IDS, createState, startFakeAstr } from './fake-astr.mjs'
 
 const FAST = { timeoutMs: 5000 }
@@ -775,5 +782,86 @@ describe('Astr Explorer: Client bundle contract', () => {
     assert.equal(manifest.engines.dsh, '^0.3.0-rc.3 || ^0.4.0-rc.1')
     assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
     assert.equal(manifest.dsh.client.platform, 'web')
+  })
+})
+
+describe('Astr Explorer: View state cache', () => {
+  function memoryStorage() {
+    const values = new Map()
+    return {
+      values,
+      getItem(key) { return values.has(key) ? values.get(key) : null },
+      setItem(key, value) { values.set(key, String(value)) },
+    }
+  }
+
+  const hello = { id: '000000000000000000000010', name: 'hello', type: 'task', path: '/temp/hello' }
+
+  it('round-trips expanded ids and the current script independently per Session', () => {
+    const storage = memoryStorage()
+    const first = writeStoredView(storage, 'session:a', { expanded: [IDS.GROUP_TEMP, IDS.GROUP_SUB], selected: hello })
+    assert.deepEqual(first, { expanded: [IDS.GROUP_TEMP, IDS.GROUP_SUB], selected: hello })
+    writeStoredView(storage, 'session:b', { expanded: [], selected: null })
+    assert.deepEqual(readStoredView(storage, 'session:a'), first)
+    assert.deepEqual(readStoredView(storage, 'session:b'), { expanded: [], selected: null })
+    assert.deepEqual(readStoredView(storage, 'session:missing'), { expanded: [], selected: null })
+    assert.equal(typeof VIEW_STORAGE_KEY, 'string')
+    assert.equal(JSON.parse(storage.getItem(VIEW_STORAGE_KEY)).version, 1)
+  })
+
+  it('persists only locator metadata, never script source or arbitrary fields', () => {
+    const storage = memoryStorage()
+    const normalized = writeStoredView(storage, 'session:a', {
+      expanded: [IDS.GROUP_TEMP, IDS.GROUP_TEMP, '', 42, 'bad\nid', 'x'.repeat(300)],
+      selected: { ...hello, code: 'TOP_SECRET_SOURCE', password: 'TOP_SECRET_PASSWORD' },
+    })
+    assert.deepEqual(normalized.expanded, [IDS.GROUP_TEMP])
+    assert.deepEqual(Object.keys(normalized.selected).sort(), ['id', 'name', 'path', 'type'])
+    const raw = storage.getItem(VIEW_STORAGE_KEY)
+    assert.equal(raw.includes('TOP_SECRET'), false)
+    assert.equal(raw.includes('"code"'), false)
+  })
+
+  it('drops malformed stored values and tolerates corrupt JSON or unavailable storage', () => {
+    const storage = memoryStorage()
+    storage.setItem(VIEW_STORAGE_KEY, '{not json')
+    assert.deepEqual(readStoredView(storage, 'session:a'), { expanded: [], selected: null })
+    storage.setItem(VIEW_STORAGE_KEY, JSON.stringify({ version: 1, entries: [['session:a', { expanded: ['g1', 'g1'], selected: { id: 's1', name: 'x', type: 'unknown', path: '/x' } }]] }))
+    assert.deepEqual(readStoredView(storage, 'session:a'), { expanded: ['g1'], selected: null })
+    const broken = { getItem() { throw new Error('denied') }, setItem() { throw new Error('quota') } }
+    assert.deepEqual(readStoredView(broken, 'session:a'), { expanded: [], selected: null })
+    assert.doesNotThrow(() => writeStoredView(broken, 'session:a', { expanded: ['g1'], selected: hello }))
+    assert.deepEqual(normalizeStoredView(null), { expanded: [], selected: null })
+  })
+
+  it('clears one Session on logout and bounds the stored book', () => {
+    const storage = memoryStorage()
+    for (let index = 0; index < 70; index += 1) {
+      writeStoredView(storage, `session:${index}`, { expanded: [`group-${index}`], selected: null })
+    }
+    const book = JSON.parse(storage.getItem(VIEW_STORAGE_KEY))
+    assert.equal(book.entries.length, 64)
+    assert.equal(book.entries.some(([key]) => key === 'session:0'), false)
+    clearStoredView(storage, 'session:69')
+    assert.equal(JSON.parse(storage.getItem(VIEW_STORAGE_KEY)).entries.length, 63)
+    assert.equal(JSON.parse(storage.getItem(VIEW_STORAGE_KEY)).entries.some(([key]) => key === 'session:69'), false)
+  })
+
+  it('reuses a page-lifetime cache and restores persisted navigation on mount', () => {
+    const source = readFileSync(new URL('../src/client/entry.js', import.meta.url), 'utf8')
+    const generated = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+    assert.match(source, /const runtimeStores = new Map\(\)/)
+    assert.match(source, /function getRuntimeStore\(instanceKey\)/)
+    assert.match(source, /runtimeStores\.size >= MAX_RUNTIME_STORES/)
+    assert.match(source, /runtime\.levelLoadedAt\.set\(groupId, Date\.now\(\)\)/)
+    assert.match(source, /runtime\.fileLoadedAt = Date\.now\(\)/)
+    assert.match(source, /for \(const groupId of runtime\.expanded\)/)
+    assert.match(source, /if \(!freshFile\) readScript\(runtime\.selected, lifecycle\.signal\)/)
+    assert.match(source, /writeStoredView\(browserStorage\(\), instanceKey/)
+    assert.match(source, /clearStoredView\(browserStorage\(\), instanceKey\)/)
+    assert.match(source, /runtime\.treeScrollTop = event\.currentTarget\.scrollTop/)
+    for (const marker of ['dsh.meideng-astr-explorer.navigation.v1', 'session:', 'astr-tree-scroll']) {
+      assert.equal(generated.includes(marker), true, `built client must include ${marker}`)
+    }
   })
 })
