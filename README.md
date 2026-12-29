@@ -4,6 +4,7 @@
 
 - GitHub: [yixikkjkj/dsh-meideng-astr-explorer](https://github.com/yixikkjkj/dsh-meideng-astr-explorer)
 - npm（发布后）: `@yixikkjkj/dsh-meideng-astr-explorer`
+- DSH 兼容范围：`^0.3.0-rc.3 || ^0.4.0-rc.1`（保留 0.3 支持，同时适配 0.4 release candidate）。
 
 ## 使用
 

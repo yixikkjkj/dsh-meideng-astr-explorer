@@ -768,4 +768,12 @@ describe('Astr Explorer: Client bundle contract', () => {
       assert.equal(generated.includes(marker), true, `built client must include ${marker}`)
     }
   })
+
+  it('declares compatibility with both the tested DSH 0.3 and 0.4 release lines', () => {
+    const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+    assert.equal(manifest.name, '@yixikkjkj/dsh-meideng-astr-explorer')
+    assert.equal(manifest.engines.dsh, '^0.3.0-rc.3 || ^0.4.0-rc.1')
+    assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
+    assert.equal(manifest.dsh.client.platform, 'web')
+  })
 })

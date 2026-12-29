@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 — 2026-12-29
+
+- Widen `engines.dsh` from `^0.3.0-rc.3` to `^0.3.0-rc.3 || ^0.4.0-rc.1`, so DSH 0.4 release candidates accept the bundle again.
+- Verified against the running DSH 0.4.0-rc.1 Host, Client module loader, right-sidebar slots, credentials service, and credential store APIs. No plugin API migration was required for 0.4.0-rc.1.
+- No runtime dependency or browser bundle changes are needed for this compatibility release.
+
 ## 0.1.1 — 2026-12-23
 
 - Fix `STORE_UNAVAILABLE` on fresh DSH starts: the account service now resolves `ctx.credentials` lazily for every status, sign-in, and sign-out operation instead of capturing it when the plugin activates. This removes the activation-order race with DSH's optional credentials service.
