@@ -796,48 +796,86 @@ describe('Astr Explorer: View state cache', () => {
   }
 
   const hello = { id: '000000000000000000000010', name: 'hello', type: 'task', path: '/temp/hello' }
+  const notes = { id: '000000000000000000000011', name: 'notes', type: 'comment', path: '/temp/notes' }
+  const hook = { id: '000000000000000000000012', name: 'hook', type: 'hook', path: '/temp/hook' }
+  const empty = { expanded: [], tabs: [], selected: null }
 
-  it('round-trips expanded ids and the current script independently per Session', () => {
+  it('round-trips multiple open tabs, the active tab, and expanded ids per Session', () => {
     const storage = memoryStorage()
-    const first = writeStoredView(storage, 'session:a', { expanded: [IDS.GROUP_TEMP, IDS.GROUP_SUB], selected: hello })
-    assert.deepEqual(first, { expanded: [IDS.GROUP_TEMP, IDS.GROUP_SUB], selected: hello })
-    writeStoredView(storage, 'session:b', { expanded: [], selected: null })
+    const first = writeStoredView(storage, 'session:a', {
+      expanded: [IDS.GROUP_TEMP, IDS.GROUP_SUB],
+      tabs: [hello, notes, hook],
+      selected: notes,
+    })
+    assert.deepEqual(first, { expanded: [IDS.GROUP_TEMP, IDS.GROUP_SUB], tabs: [hello, notes, hook], selected: notes })
+    writeStoredView(storage, 'session:b', { expanded: [], tabs: [], selected: null })
     assert.deepEqual(readStoredView(storage, 'session:a'), first)
-    assert.deepEqual(readStoredView(storage, 'session:b'), { expanded: [], selected: null })
-    assert.deepEqual(readStoredView(storage, 'session:missing'), { expanded: [], selected: null })
+    assert.deepEqual(readStoredView(storage, 'session:b'), empty)
+    assert.deepEqual(readStoredView(storage, 'session:missing'), empty)
     assert.equal(typeof VIEW_STORAGE_KEY, 'string')
-    assert.equal(JSON.parse(storage.getItem(VIEW_STORAGE_KEY)).version, 1)
+    assert.equal(JSON.parse(storage.getItem(VIEW_STORAGE_KEY)).version, 2)
   })
 
-  it('persists only locator metadata, never script source or arbitrary fields', () => {
+  it('migrates a 0.1.3 single-file record into a one-tab workspace', () => {
+    const storage = memoryStorage()
+    storage.setItem(VIEW_STORAGE_KEY, JSON.stringify({
+      version: 1,
+      entries: [['session:legacy', { expanded: ['group-1'], selected: hello }]],
+    }))
+    assert.deepEqual(readStoredView(storage, 'session:legacy'), {
+      expanded: ['group-1'],
+      tabs: [hello],
+      selected: hello,
+    })
+  })
+
+  it('persists only locator metadata for every tab, never script source or arbitrary fields', () => {
     const storage = memoryStorage()
     const normalized = writeStoredView(storage, 'session:a', {
       expanded: [IDS.GROUP_TEMP, IDS.GROUP_TEMP, '', 42, 'bad\nid', 'x'.repeat(300)],
-      selected: { ...hello, code: 'TOP_SECRET_SOURCE', password: 'TOP_SECRET_PASSWORD' },
+      tabs: [
+        { ...hello, code: 'TOP_SECRET_SOURCE', password: 'TOP_SECRET_PASSWORD' },
+        { ...notes, code: 'ANOTHER_SECRET' },
+        { ...notes, name: 'duplicate id must be ignored' },
+      ],
+      selected: { ...notes, code: 'TOP_SECRET_SELECTED' },
     })
     assert.deepEqual(normalized.expanded, [IDS.GROUP_TEMP])
+    assert.deepEqual(normalized.tabs, [hello, notes])
+    assert.deepEqual(normalized.selected, notes)
     assert.deepEqual(Object.keys(normalized.selected).sort(), ['id', 'name', 'path', 'type'])
     const raw = storage.getItem(VIEW_STORAGE_KEY)
     assert.equal(raw.includes('TOP_SECRET'), false)
+    assert.equal(raw.includes('ANOTHER_SECRET'), false)
     assert.equal(raw.includes('"code"'), false)
   })
 
   it('drops malformed stored values and tolerates corrupt JSON or unavailable storage', () => {
     const storage = memoryStorage()
     storage.setItem(VIEW_STORAGE_KEY, '{not json')
-    assert.deepEqual(readStoredView(storage, 'session:a'), { expanded: [], selected: null })
+    assert.deepEqual(readStoredView(storage, 'session:a'), empty)
     storage.setItem(VIEW_STORAGE_KEY, JSON.stringify({ version: 1, entries: [['session:a', { expanded: ['g1', 'g1'], selected: { id: 's1', name: 'x', type: 'unknown', path: '/x' } }]] }))
-    assert.deepEqual(readStoredView(storage, 'session:a'), { expanded: ['g1'], selected: null })
+    assert.deepEqual(readStoredView(storage, 'session:a'), { expanded: ['g1'], tabs: [], selected: null })
+    assert.deepEqual(normalizeStoredView({ tabs: [notes, hello], selected: hook }), {
+      expanded: [],
+      tabs: [hook, notes, hello],
+      selected: hook,
+    })
+    assert.deepEqual(normalizeStoredView({ tabs: [notes], selected: hello }), {
+      expanded: [],
+      tabs: [hello, notes],
+      selected: hello,
+    })
     const broken = { getItem() { throw new Error('denied') }, setItem() { throw new Error('quota') } }
-    assert.deepEqual(readStoredView(broken, 'session:a'), { expanded: [], selected: null })
-    assert.doesNotThrow(() => writeStoredView(broken, 'session:a', { expanded: ['g1'], selected: hello }))
-    assert.deepEqual(normalizeStoredView(null), { expanded: [], selected: null })
+    assert.deepEqual(readStoredView(broken, 'session:a'), empty)
+    assert.doesNotThrow(() => writeStoredView(broken, 'session:a', { expanded: ['g1'], tabs: [hello], selected: hello }))
+    assert.deepEqual(normalizeStoredView(null), empty)
   })
 
   it('clears one Session on logout and bounds the stored book', () => {
     const storage = memoryStorage()
     for (let index = 0; index < 70; index += 1) {
-      writeStoredView(storage, `session:${index}`, { expanded: [`group-${index}`], selected: null })
+      writeStoredView(storage, `session:${index}`, { expanded: [`group-${index}`], tabs: [hello], selected: hello })
     }
     const book = JSON.parse(storage.getItem(VIEW_STORAGE_KEY))
     assert.equal(book.entries.length, 64)
@@ -847,20 +885,39 @@ describe('Astr Explorer: View state cache', () => {
     assert.equal(JSON.parse(storage.getItem(VIEW_STORAGE_KEY)).entries.some(([key]) => key === 'session:69'), false)
   })
 
-  it('reuses a page-lifetime cache and restores persisted navigation on mount', () => {
+  it('reuses a page-lifetime cache and restores all open tabs on mount', () => {
     const source = readFileSync(new URL('../src/client/entry.js', import.meta.url), 'utf8')
     const generated = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
     assert.match(source, /const runtimeStores = new Map\(\)/)
     assert.match(source, /function getRuntimeStore\(instanceKey\)/)
     assert.match(source, /runtimeStores\.size >= MAX_RUNTIME_STORES/)
     assert.match(source, /runtime\.levelLoadedAt\.set\(groupId, Date\.now\(\)\)/)
-    assert.match(source, /runtime\.fileLoadedAt = Date\.now\(\)/)
+    assert.match(source, /runtime\.fileLoadedAt\.set\(scriptId, Date\.now\(\)\)/)
     assert.match(source, /for \(const groupId of runtime\.expanded\)/)
-    assert.match(source, /if \(!freshFile\) readScript\(runtime\.selected, lifecycle\.signal\)/)
-    assert.match(source, /writeStoredView\(browserStorage\(\), instanceKey/)
+    assert.match(source, /for \(const tab of runtime\.openTabs\)/)
+    assert.match(source, /if \(!freshFile\) readScript\(tab, lifecycle\.signal\)/)
+    assert.match(source, /writeStoredView\(browserStorage\(\), instanceKey, \{ expanded: \[\.\.\.expanded\], selected, tabs: openTabs \}\)/)
     assert.match(source, /clearStoredView\(browserStorage\(\), instanceKey\)/)
     assert.match(source, /runtime\.treeScrollTop = event\.currentTarget\.scrollTop/)
     for (const marker of ['dsh.meideng-astr-explorer.navigation.v1', 'session:', 'astr-tree-scroll']) {
+      assert.equal(generated.includes(marker), true, `built client must include ${marker}`)
+    }
+  })
+
+  it('opens scripts as closable internal tabs with independent cached contents', () => {
+    const source = readFileSync(new URL('../src/client/entry.js', import.meta.url), 'utf8')
+    const generated = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+    assert.match(source, /const \[openTabs, setOpenTabs\] = useState/)
+    assert.match(source, /const \[fileStates, setFileStates\] = useState/)
+    assert.match(source, /const fileControllers = useRef\(new Map\(\)\)/)
+    assert.match(source, /function activateTab\(tabId\)/)
+    assert.match(source, /function closeTab\(tabId\)/)
+    assert.match(source, /setOpenTabs\(\(old\) => old\.some\(\(tab\) => tab\.id === target\.id\)/)
+    assert.match(source, /role: 'tablist'/)
+    assert.match(source, /className: 'astr-doc-tab-main'/)
+    assert.match(source, /'data-astr-doc-close': tab\.id/)
+    assert.match(source, /for \(const tab of openTabs\) readScript\(tab\)/)
+    for (const marker of ['astr-doc-tabs', 'data-astr-doc-tab', 'astr-doc-tab-close']) {
       assert.equal(generated.includes(marker), true, `built client must include ${marker}`)
     }
   })

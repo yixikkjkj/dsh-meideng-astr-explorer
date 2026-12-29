@@ -64,19 +64,24 @@ export function createPlugin(require) {
         runtimeStores.delete(oldest)
       }
       const persisted = readStoredView(browserStorage(), instanceKey)
+      const fileStates = new Map()
+      for (const tab of persisted.tabs) {
+        fileStates.set(tab.id, {
+          status: tab.id === persisted.selected?.id ? 'loading' : 'idle',
+          data: null,
+          error: null,
+        })
+      }
       const created = {
         levels: new Map([[ROOT, { status: 'loading', entries: null, error: null }]]),
         expanded: new Set(persisted.expanded),
         selected: persisted.selected,
-        fileState: {
-          id: persisted.selected?.id ?? null,
-          status: persisted.selected === null ? 'idle' : 'loading',
-          data: null,
-          error: null,
-        },
+        openTabs: persisted.tabs,
+        fileStates,
+        browsingTree: persisted.selected === null,
         authState: initialAuthState(),
         levelLoadedAt: new Map(),
-        fileLoadedAt: 0,
+        fileLoadedAt: new Map(),
         treeScrollTop: 0,
       }
       runtimeStores.set(instanceKey, created)
@@ -97,6 +102,8 @@ export function createPlugin(require) {
       'tree.label': 'meideng-astr 脚本目录',
       'tree.loading': '正在读取脚本目录…',
       'tree.failed': '脚本目录读取失败',
+      'tabs.label': '已打开的脚本',
+      'tabs.close': '关闭 {name}',
       'status.busy': '正在读取…',
       'status.ready': '读取完成',
       'bridge.unavailable': '请确认 Meideng Astr Explorer 插件已在 DSH 中启用，且当前窗口仍与 DSH 连接。',
@@ -153,6 +160,8 @@ export function createPlugin(require) {
       'tree.label': 'meideng-astr script folders',
       'tree.loading': 'Reading script folders…',
       'tree.failed': 'Could not read the script folders',
+      'tabs.label': 'Open scripts',
+      'tabs.close': 'Close {name}',
       'status.busy': 'Reading…',
       'status.ready': 'Reading finished',
       'bridge.unavailable': 'Make sure Meideng Astr Explorer is enabled in DSH and this window is still connected.',
@@ -419,6 +428,11 @@ export function createPlugin(require) {
       return h('svg', { width: 15, height: 15, viewBox: '0 0 16 16', 'aria-hidden': true, focusable: false },
         h('path', { d: 'M13.25 8a5.25 5.25 0 1 1-1.54-3.71', ...STROKE }),
         h('path', { d: 'M13.3 2.6v3.3H10', ...STROKE }))
+    }
+
+    function CloseIcon() {
+      return h('svg', { width: 12, height: 12, viewBox: '0 0 16 16', 'aria-hidden': true, focusable: false },
+        h('path', { d: 'm3.8 3.8 8.4 8.4M12.2 3.8l-8.4 8.4', ...STROKE, strokeWidth: 1.55 }))
     }
 
     function BackIcon() {
@@ -819,6 +833,103 @@ export function createPlugin(require) {
   text-overflow: ellipsis;
 }
 .astr-header-label .astr-mark { flex: none; color: var(--dsw-alias-brand-primary); }
+.astr-doc-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  height: 36px;
+  padding: 4px 6px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+}
+.astr-doc-tab {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-width: 76px;
+  max-width: 220px;
+  height: 31px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border-radius: var(--dsw-radius-sm, 6px) var(--dsw-radius-sm, 6px) 0 0;
+  transition: color 120ms ease, background 120ms ease;
+}
+@media (hover: hover) {
+  .astr-doc-tab:not(.is-active):hover {
+    color: var(--dsw-alias-label-primary);
+    background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
+  }
+}
+.astr-doc-tab.is-active {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-base);
+  box-shadow: inset 0 -2px 0 var(--astr-code-accent);
+}
+.astr-doc-tab-main {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 3px 0 8px;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 6px) 0 0 0;
+  cursor: pointer;
+}
+.astr-doc-tab.is-active .astr-doc-tab-main { font-weight: 500; }
+.astr-doc-tab-main:focus-visible, .astr-doc-tab-close:focus-visible {
+  outline: 1.5px solid var(--astr-code-accent);
+  outline-offset: -1.5px;
+}
+.astr-doc-tab-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+.astr-doc-tab[data-state="loading"] .astr-doc-tab-icon { opacity: 0.55; }
+.astr-doc-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.astr-doc-tab-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 25px;
+  margin-right: 3px;
+  padding: 0;
+  color: var(--dsw-alias-label-secondary);
+  line-height: 1;
+  background: transparent;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 6px);
+  cursor: pointer;
+}
+.astr-doc-tab-close:hover {
+  color: var(--dsw-alias-label-primary);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 9%, transparent);
+}
 .astr-tool {
   display: inline-flex;
   flex: none;
@@ -1597,7 +1708,7 @@ export function createPlugin(require) {
 @media (prefers-reduced-motion: reduce) {
   .astr-spinner { animation: none; opacity: 0.6; }
   .astr-spinning { animation: none; opacity: 0.5; }
-  .astr-chevron, .astr-account-caret, .astr-input { transition: none; }
+  .astr-chevron, .astr-account-caret, .astr-input, .astr-doc-tab { transition: none; }
 }
 `
 
@@ -1617,7 +1728,9 @@ export function createPlugin(require) {
       const [levels, setLevels] = useState(() => runtime.levels)
       const [expanded, setExpanded] = useState(() => runtime.expanded)
       const [selected, setSelected] = useState(() => runtime.selected)
-      const [fileState, setFileState] = useState(() => runtime.fileState)
+      const [openTabs, setOpenTabs] = useState(() => runtime.openTabs)
+      const [fileStates, setFileStates] = useState(() => runtime.fileStates)
+      const [browsingTree, setBrowsingTree] = useState(() => runtime.browsingTree)
       const [copied, setCopied] = useState('idle')
       const [authState, setAuthState] = useState(() => runtime.authState)
       const [accountOpen, setAccountOpen] = useState(false)
@@ -1625,8 +1738,8 @@ export function createPlugin(require) {
       const [logoutError, setLogoutError] = useState(null)
       const levelSeq = useRef(new Map())
       const levelControllers = useRef(new Map())
-      const fileSeq = useRef(0)
-      const fileController = useRef(null)
+      const fileSeq = useRef(new Map())
+      const fileControllers = useRef(new Map())
       const copiedTimer = useRef(null)
       const mounted = useRef(false)
       const selectedRowRef = useRef(null)
@@ -1637,6 +1750,7 @@ export function createPlugin(require) {
       const accountButtonRef = useRef(null)
       const logoutButtonRef = useRef(null)
       const treeScrollRef = useRef(null)
+      const tabRefs = useRef(new Map())
 
       const loadLevel = useCallback(async (groupId, signal) => {
         const seq = (levelSeq.current.get(groupId) ?? 0) + 1
@@ -1693,42 +1807,60 @@ export function createPlugin(require) {
       }, [runtime])
 
       const readScript = useCallback(async (target, signal) => {
-        const seq = fileSeq.current + 1
-        fileSeq.current = seq
-        if (fileController.current !== null) fileController.current.abort()
+        const scriptId = target.id
+        const seq = (fileSeq.current.get(scriptId) ?? 0) + 1
+        fileSeq.current.set(scriptId, seq)
+        const previous = fileControllers.current.get(scriptId)
+        if (previous !== undefined) previous.abort()
         const controller = new AbortController()
-        fileController.current = controller
+        fileControllers.current.set(scriptId, controller)
         const stop = () => { controller.abort() }
         if (signal?.aborted) controller.abort()
         else signal?.addEventListener('abort', stop, { once: true })
 
-        setFileState((old) => (old.id === target.id && old.data !== null
-          ? { id: target.id, status: 'loading', data: old.data, error: null }
-          : { id: target.id, status: 'loading', data: null, error: null }))
+        setFileStates((old) => {
+          const next = new Map(old)
+          const prior = next.get(scriptId)
+          next.set(scriptId, { status: 'loading', data: prior?.data ?? null, error: null })
+          return next
+        })
         setCopied('idle')
         try {
-          const value = await bridge('read', { scriptId: target.id }, controller.signal)
-          if (controller.signal.aborted || fileSeq.current !== seq) return
+          const value = await bridge('read', { scriptId }, controller.signal)
+          if (controller.signal.aborted || fileSeq.current.get(scriptId) !== seq) return
           if (!mounted.current) return
-          runtime.fileLoadedAt = Date.now()
-          setFileState({ id: target.id, status: 'ready', data: value, error: null })
+          runtime.fileLoadedAt.set(scriptId, Date.now())
+          const loadedName = value.name || target.name
+          const loadedType = value.type || target.type
+          setFileStates((old) => {
+            const next = new Map(old)
+            next.set(scriptId, { status: 'ready', data: value, error: null })
+            return next
+          })
+          setOpenTabs((old) => old.map((tab) => tab.id === scriptId
+            ? { ...tab, name: loadedName, type: loadedType }
+            : tab))
           setSelected((old) => {
-            if (old === null || old.id !== target.id) return old
-            return { ...old, name: value.name || old.name, type: value.type || old.type }
+            if (old === null || old.id !== scriptId) return old
+            return { ...old, name: loadedName, type: loadedType }
           })
         } catch (error) {
-          if (controller.signal.aborted || isAbort(error, controller.signal) || fileSeq.current !== seq) return
+          if (controller.signal.aborted || isAbort(error, controller.signal) || fileSeq.current.get(scriptId) !== seq) return
           if (!mounted.current) return
-          runtime.fileLoadedAt = 0
-          setFileState((old) => {
-            if (old.id === target.id && old.data !== null) {
-              return { id: target.id, status: 'error', data: old.data, error: toUiError(error) }
-            }
-            return { id: target.id, status: 'error', data: null, error: toUiError(error) }
+          runtime.fileLoadedAt.delete(scriptId)
+          setFileStates((old) => {
+            const next = new Map(old)
+            const prior = next.get(scriptId)
+            next.set(scriptId, {
+              status: 'error',
+              data: prior?.data ?? null,
+              error: toUiError(error),
+            })
+            return next
           })
         } finally {
           signal?.removeEventListener('abort', stop)
-          if (fileController.current === controller) fileController.current = null
+          if (fileControllers.current.get(scriptId) === controller) fileControllers.current.delete(scriptId)
         }
       }, [runtime])
 
@@ -1768,13 +1900,12 @@ export function createPlugin(require) {
             loadLevel(groupId, lifecycle.signal)
           }
         }
-        if (runtime.selected !== null) {
-          const cachedFile = runtime.fileState
-          const freshFile = cachedFile.id === runtime.selected.id
-            && cachedFile.status === 'ready'
+        for (const tab of runtime.openTabs) {
+          const cachedFile = runtime.fileStates.get(tab.id)
+          const freshFile = cachedFile?.status === 'ready'
             && cachedFile.data !== null
-            && isFresh(runtime.fileLoadedAt, now)
-          if (!freshFile) readScript(runtime.selected, lifecycle.signal)
+            && isFresh(runtime.fileLoadedAt.get(tab.id), now)
+          if (!freshFile) readScript(tab, lifecycle.signal)
         }
         refreshAuthStatus(lifecycle.signal)
         return () => {
@@ -1783,8 +1914,8 @@ export function createPlugin(require) {
           lifecycle.abort()
           for (const controller of levelControllers.current.values()) controller.abort()
           levelControllers.current.clear()
-          if (fileController.current !== null) fileController.current.abort()
-          fileController.current = null
+          for (const controller of fileControllers.current.values()) controller.abort()
+          fileControllers.current.clear()
           if (copiedTimer.current !== null) clearTimeout(copiedTimer.current)
         }
       }, [loadLevel, readScript, refreshAuthStatus, runtime])
@@ -1796,8 +1927,16 @@ export function createPlugin(require) {
       }, [levels, runtime])
 
       useEffect(() => {
-        runtime.fileState = fileState
-      }, [fileState, runtime])
+        runtime.fileStates = fileStates
+      }, [fileStates, runtime])
+
+      useEffect(() => {
+        runtime.openTabs = openTabs
+      }, [openTabs, runtime])
+
+      useEffect(() => {
+        runtime.browsingTree = browsingTree
+      }, [browsingTree, runtime])
 
       useEffect(() => {
         runtime.authState = authState
@@ -1808,8 +1947,17 @@ export function createPlugin(require) {
       useEffect(() => {
         runtime.expanded = expanded
         runtime.selected = selected
-        writeStoredView(browserStorage(), instanceKey, { expanded: [...expanded], selected })
-      }, [expanded, selected, instanceKey, runtime])
+        writeStoredView(browserStorage(), instanceKey, { expanded: [...expanded], selected, tabs: openTabs })
+      }, [expanded, selected, openTabs, instanceKey, runtime])
+
+      // Keep the active internal file tab visible in a horizontally scrolling strip.
+      useEffect(() => {
+        if (selected === null) return
+        const element = tabRefs.current.get(selected.id)
+        if (element !== undefined && typeof element.scrollIntoView === 'function') {
+          element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        }
+      }, [selected, openTabs.length])
 
       // Returning to a previously scrolled tree restores its vertical position.
       useEffect(() => {
@@ -1828,7 +1976,7 @@ export function createPlugin(require) {
         if (target !== null && target !== undefined && target.offsetParent !== null && typeof target.focus === 'function') {
           target.focus()
         }
-      }, [selected])
+      }, [selected, browsingTree])
 
       // Account popover: Escape closes and returns focus to the username;
       // a pointer press anywhere outside the footer closes it.
@@ -1884,13 +2032,54 @@ export function createPlugin(require) {
           path: `/${[...trail.map((group) => group.name), entry.name].join('/')}`,
         }
         pendingFocus.current = 'viewer'
+        setBrowsingTree(false)
+        setOpenTabs((old) => old.some((tab) => tab.id === target.id)
+          ? old.map((tab) => (tab.id === target.id ? target : tab))
+          : [...old, target])
         setSelected(target)
         readScript(target)
       }
 
+      function activateTab(tabId) {
+        const tab = openTabs.find((candidate) => candidate.id === tabId)
+        if (tab === undefined) return
+        pendingFocus.current = null
+        setBrowsingTree(false)
+        setSelected(tab)
+        const cached = fileStates.get(tabId)
+        const fresh = cached?.status === 'ready'
+          && cached.data !== null
+          && isFresh(runtime.fileLoadedAt.get(tabId), Date.now())
+        if (!fresh && cached?.status !== 'loading') readScript(tab)
+      }
+
+      function closeTab(tabId) {
+        const index = openTabs.findIndex((tab) => tab.id === tabId)
+        if (index < 0) return
+        fileSeq.current.set(tabId, (fileSeq.current.get(tabId) ?? 0) + 1)
+        const controller = fileControllers.current.get(tabId)
+        if (controller !== undefined) controller.abort()
+        fileControllers.current.delete(tabId)
+        runtime.fileLoadedAt.delete(tabId)
+        const remaining = openTabs.filter((tab) => tab.id !== tabId)
+        setOpenTabs(remaining)
+        setFileStates((old) => {
+          if (!old.has(tabId)) return old
+          const next = new Map(old)
+          next.delete(tabId)
+          return next
+        })
+        if (selected?.id === tabId) {
+          const fallback = remaining[Math.min(index, remaining.length - 1)] ?? null
+          setSelected(fallback)
+          setBrowsingTree(fallback === null)
+          setCopied('idle')
+        }
+      }
+
       function goBack() {
         pendingFocus.current = 'tree'
-        setSelected(null)
+        setBrowsingTree(true)
       }
 
       /** Abort all reads and forget cached script data after an identity change. */
@@ -1898,29 +2087,34 @@ export function createPlugin(require) {
         for (const controller of levelControllers.current.values()) controller.abort()
         levelControllers.current.clear()
         levelSeq.current = new Map()
-        if (fileController.current !== null) fileController.current.abort()
-        fileController.current = null
-        fileSeq.current += 1
+        for (const controller of fileControllers.current.values()) controller.abort()
+        fileControllers.current.clear()
+        fileSeq.current = new Map()
         if (copiedTimer.current !== null) {
           clearTimeout(copiedTimer.current)
           copiedTimer.current = null
         }
         pendingFocus.current = null
         const freshLevels = new Map([[ROOT, { status: 'loading', entries: null, error: null }]])
-        const idleFile = { id: null, status: 'idle', data: null, error: null }
+        const freshFiles = new Map()
         // Clear both page-lifetime content cache and persisted navigation on logout.
         runtime.levels = freshLevels
         runtime.expanded = new Set()
         runtime.selected = null
-        runtime.fileState = idleFile
+        runtime.openTabs = []
+        runtime.fileStates = freshFiles
+        runtime.browsingTree = true
         runtime.levelLoadedAt = new Map()
-        runtime.fileLoadedAt = 0
+        runtime.fileLoadedAt = new Map()
         runtime.treeScrollTop = 0
+        tabRefs.current.clear()
         clearStoredView(browserStorage(), instanceKey)
         setLevels(freshLevels)
         setExpanded(runtime.expanded)
         setSelected(null)
-        setFileState(idleFile)
+        setOpenTabs([])
+        setFileStates(freshFiles)
+        setBrowsingTree(true)
         setCopied('idle')
         setAccountOpen(false)
         setLoggingOut(false)
@@ -1967,11 +2161,11 @@ export function createPlugin(require) {
         refreshAuthStatus()
         loadLevel(ROOT)
         for (const groupId of expanded) loadLevel(groupId)
-        if (selected !== null) readScript(selected)
+        for (const tab of openTabs) readScript(tab)
       }
 
       async function copyCode() {
-        const code = fileState.data?.code
+        const code = selected === null ? undefined : fileStates.get(selected.id)?.data?.code
         if (typeof code !== 'string') return
         let outcome = 'copied'
         try {
@@ -1987,13 +2181,17 @@ export function createPlugin(require) {
         }, outcome === 'failed' ? 3500 : 1600)
       }
 
-      const busy = fileState.status === 'loading'
+      const idleFileState = { status: 'idle', data: null, error: null }
+      const activeFileState = selected === null
+        ? idleFileState
+        : fileStates.get(selected.id) ?? { status: 'loading', data: null, error: null }
+      const busy = [...fileStates.values()].some((entry) => entry.status === 'loading')
         || [...levels.values()].some((level) => level.status === 'loading')
       const rootLevel = levels.get(ROOT)
-      const hasSelection = selected !== null
+      const showViewer = selected !== null && !browsingTree
       const authMissing = (authState.status === 'ready' && !authState.configured)
         || (rootLevel?.status === 'error' && rootLevel.error?.code === 'AUTH_MISSING')
-        || (selected !== null && fileState.status === 'error' && fileState.error?.code === 'AUTH_MISSING')
+        || [...fileStates.values()].some((entry) => entry.status === 'error' && entry.error?.code === 'AUTH_MISSING')
       const accountName = authState.configured
         ? (authState.username ?? t('account.signedIn'))
         : (authState.status === 'checking' ? t('account.checking') : t('account.notSignedIn'))
@@ -2006,7 +2204,9 @@ export function createPlugin(require) {
         h('div', {
           className: 'astr-root',
           'data-astr-explorer': '',
-          'data-has-selection': hasSelection ? 'true' : 'false',
+          'data-has-selection': showViewer ? 'true' : 'false',
+          'data-browsing-tree': browsingTree ? 'true' : 'false',
+          'data-open-tabs': openTabs.length,
           'data-astr-busy': busy ? 'true' : 'false',
           'data-auth-missing': authMissing ? 'true' : 'false',
         },
@@ -2022,6 +2222,47 @@ export function createPlugin(require) {
             onClick: refreshAll,
           }, h('span', { className: busy ? 'astr-refresh-glyph astr-spinning' : 'astr-refresh-glyph' }, h(RefreshIcon))),
           h('span', { className: 'astr-sr-only', role: 'status', 'aria-live': 'polite' }, busy ? t('status.busy') : t('status.ready'))),
+        !authMissing && openTabs.length > 0 && h('div', {
+          className: 'astr-doc-tabs',
+          role: 'tablist',
+          'aria-label': t('tabs.label'),
+          'data-astr-tabs': '',
+        }, openTabs.map((tab) => {
+          const active = selected?.id === tab.id
+          const state = fileStates.get(tab.id)
+          const closeLabel = translate(t, 'tabs.close', { name: tab.name })
+          return h('div', {
+            key: `tab:${tab.id}`,
+            className: active ? 'astr-doc-tab is-active' : 'astr-doc-tab',
+            'data-astr-doc-tab': tab.id,
+            'data-state': state?.status ?? 'idle',
+          },
+          h('button', {
+            type: 'button',
+            role: 'tab',
+            'aria-selected': active,
+            className: 'astr-doc-tab-main',
+            title: tab.path,
+            ref: (element) => {
+              if (element !== null) tabRefs.current.set(tab.id, element)
+              else tabRefs.current.delete(tab.id)
+            },
+            onClick: () => activateTab(tab.id),
+          },
+          h('span', { className: 'astr-doc-tab-icon' }, h(ScriptIcon, { type: tab.type })),
+          h('span', { className: 'astr-doc-tab-name' }, tab.name)),
+          h('button', {
+            type: 'button',
+            className: 'astr-doc-tab-close',
+            title: closeLabel,
+            'aria-label': closeLabel,
+            'data-astr-doc-close': tab.id,
+            onClick: (event) => {
+              event.stopPropagation()
+              closeTab(tab.id)
+            },
+          }, h(CloseIcon)))
+        })),
         authMissing
           ? h(LoginForm, { onSubmit: signIn, t })
           : h('div', { className: 'astr-body' },
@@ -2043,7 +2284,7 @@ export function createPlugin(require) {
                       })))),
             h('section', { className: 'astr-viewer', 'aria-label': t('tab.title') },
               h(Viewer, {
-                selected, fileState, onBack: goBack,
+                selected, fileState: activeFileState, onBack: goBack,
                 onRetry: () => { if (selected !== null) readScript(selected) },
                 onCopy: copyCode, copied, backRef, t,
               }))),

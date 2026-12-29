@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4 — 2026-12-29
+
+- Open multiple scripts at once as internal document tabs inside Meideng Astr Explorer, without leaving the pane or losing the other open files.
+- Clicking a script adds a tab or activates the existing tab for that script id. Each tab has a close button; closing the active tab activates its nearest remaining neighbour, and closing the last tab returns to the normal empty/tree state.
+- Keep one independent cached document state and request controller per open script, so switching/opening tabs never abandons another tab in a permanent loading state.
+- Refresh now revalidates every open script tab. Switching tabs reuses fresh content immediately and refreshes stale/error content in the background while keeping its previous successful content visible.
+- Persist the ordered open-tab list, active tab, and expanded folders per Session. The storage codec is now version 2, persists only locator metadata, and migrates version-1 single-file records from 0.1.3 into a one-tab workspace automatically.
+- Keep the tab strip visible when returning to the tree in narrow mode, and clear all tabs plus cached script bodies on logout.
+
 ## 0.1.3 — 2026-12-29
 
 - Remember the open view per DSH Session/tab. Switching to another right-sidebar tab and back no longer loses expanded folders or the current script.
